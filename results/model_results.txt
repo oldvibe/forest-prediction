@@ -1,0 +1,13 @@
+MODEL SELECTION RESULTS
+========================
+
+Best Model: KNN
+Best Parameters: {'classifier__metric': 'euclidean', 'classifier__n_neighbors': 15, 'classifier__weights': 'uniform'}
+Cross-Validation Accuracy: 0.8621
+Train Accuracy: 0.8858
+Test Accuracy: 0.8725
+
+ASSIGNMENT CHECKS
+-----------------
+Train accuracy < 0.98: Yes
+Test accuracy > 0.65: Yes
