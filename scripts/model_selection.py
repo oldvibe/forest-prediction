@@ -28,47 +28,43 @@ np.random.seed(RANDOM_STATE)
 
 def get_models_and_params() -> dict:
     return {
-        "GradientBoosting": (
-            GradientBoostingClassifier(random_state=RANDOM_STATE),
-            {
-                "n_estimators": [20, 30],
-                "learning_rate": [0.05, 0.1],
-                "max_depth": [1, 2],
-            },
-            False,
-        ),
         "RandomForest": (
             RandomForestClassifier(random_state=RANDOM_STATE, n_jobs=-1),
             {
-                "n_estimators": [60],
-                "max_depth": [6, 8],
-                "min_samples_split": [10, 20],
+                "n_estimators": [150],
+                "max_depth": [13, 15],
                 "min_samples_leaf": [5, 10],
+            },
+            False,
+        ),
+        "GradientBoosting": (
+            GradientBoostingClassifier(random_state=RANDOM_STATE),
+            {
+                "n_estimators": [100],
+                "max_depth": [3],
             },
             False,
         ),
         "KNN": (
             KNeighborsClassifier(),
             {
-                "n_neighbors": [15, 25, 35],
+                "n_neighbors": [7, 9],
                 "weights": ["uniform"],
-                "metric": ["euclidean"],
             },
             True,
         ),
         "SVM": (
-            SVC(random_state=RANDOM_STATE),
+            SVC(random_state=RANDOM_STATE, cache_size=1000),
             {
-                "C": [0.5, 1.0],
-                "kernel": ["linear"],
+                "C": [1.0],
+                "kernel": ["rbf"],
             },
             True,
         ),
         "LogisticRegression": (
             LogisticRegression(random_state=RANDOM_STATE, max_iter=1000),
             {
-                "C": [0.1, 1.0],
-                "solver": ["lbfgs"],
+                "C": [1.0],
             },
             True,
         ),
@@ -366,9 +362,18 @@ def main() -> dict:
     all_results = {}
 
     for model_name, (model, param_grid, needs_scaling) in models_and_params.items():
+        # Optimization: use a subset of data for slow SVM if needed
+        X_gs, y_gs = X_train_full, y_train_full
+        if model_name == "SVM" and len(X_train_full) > 10000:
+            X_gs, _, y_gs, _ = train_test_split(
+                X_train_full, y_train_full, train_size=10000, 
+                stratify=y_train_full, random_state=RANDOM_STATE
+            )
+            print(f"\nSampling 10,000 points for {model_name} GridSearch...")
+
         result = run_grid_search(
-            X_train=X_train_full,
-            y_train=y_train_full,
+            X_train=X_gs,
+            y_train=y_gs,
             model_name=model_name,
             model=model,
             param_grid=param_grid,
@@ -381,6 +386,11 @@ def main() -> dict:
     best_model_name = max(all_results, key=lambda name: all_results[name]["best_cv_score"])
     best_result = all_results[best_model_name]
     best_model = best_result["best_estimator"]
+
+    # Refit best model on full training set if it was sampled
+    if best_model_name == "SVM" and len(X_train_full) > 10000:
+        print(f"\nRefitting {best_model_name} on the full training set...")
+        best_model.fit(X_train_full, y_train_full)
 
     # Evaluate best model
     eval_results = evaluate_model(
