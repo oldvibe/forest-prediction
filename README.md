@@ -1,108 +1,102 @@
 # Forest Cover Type Prediction
 
-This project uses cartographic variables to classify forest categories (Cover Types). The goal is to analyze the data, perform feature engineering, and train a machine learning model to accurately predict the forest cover type from cartographic data.
+**A supervised machine learning pipeline for classifying seven forest cover types using geographic and cartographic measurements.**
 
-## Project Structure
+This group project explores feature engineering, stratified validation, model comparison and batch inference using the Forest Covertype dataset. The goal is to evaluate generalization, not just training-set accuracy.
 
-```
-project
-│   README.md
-│   requirements.txt
-│
-└───data/
-│   │   train.csv
-│   │   test.csv
-│   │   covtype.info
-│
-└───notebook/
-│   │   EDA.ipynb
-│
-└───scripts/
-│   │   preprocessing_feature_engineering.py
-│   │   model_selection.py
-│   │   predict.py
-│
-└───results/
-    │   confusion_matrix_heatmap.png
-    │   learning_curve_best_model.png
-    │   test_predictions.csv
-    │   best_model.pkl
-    │   model_results.txt
-    │   test_accuracy.txt
-```
+## Results at a glance
 
-## How to Run
+| Metric | Recorded accuracy |
+| --- | ---: |
+| Five-fold cross-validation | 90.36% |
+| Training | 94.37% |
+| Internal holdout | 91.23% |
+| Final test set (530,892 rows) | 66.15% |
 
-### 1. Environment Setup
-To set up the environment, ensure you have Python installed. You can install the required libraries using:
+The values above are from the checked-in [model selection report](results/model_results.txt) and [final test report](results/test_accuracy.txt). The selected model was a Random Forest with 150 trees, maximum depth 15 and minimum leaf size 5. Both reported assignment thresholds (training accuracy below 98%, final test accuracy above 65%) were met.
+
+![Confusion matrix](results/confusion_matrix_heatmap.png)
+
+![Learning curve](results/learning_curve_best_model.png)
+
+## Data and workflow
+
+The repository contains 50,120 training rows and 530,892 final test rows with 54 predictive attributes and the target `Cover_Type`. Inputs include elevation, slope, aspect, distances to roads, water and fire points, hillshade, and one-hot wilderness and soil indicators.
+
+~~~mermaid
+flowchart LR
+  A[train.csv] --> B[Feature engineering]
+  B --> C[70/30 stratified split]
+  C --> D[Five-fold GridSearchCV]
+  D --> E[Select best CV model]
+  E --> F[Internal holdout evaluation]
+  E --> G[Saved classifier]
+  H[test.csv] --> I[Same feature engineering]
+  G --> J[Batch inference]
+  I --> J
+  J --> K[CSV predictions and accuracy]
+~~~
+
+Feature transformations include Euclidean hydrology distance, fire-point/road distance difference, mean hillshade, elevation-slope interaction, sine/cosine aspect encodings, and log-transformed distances to fire points and roads. The feature builder excludes the target and optional identifier from the predictor matrix.
+
+## Model selection
+
+| Candidate | Method |
+| --- | --- |
+| Random Forest | Tree ensemble, fitted without standardization |
+| Gradient Boosting | Sequential ensemble |
+| K-nearest neighbors | Standardized distance-based classifier |
+| SVM | Standardized RBF classifier; search uses a stratified subset of up to 10,000 rows |
+| Logistic Regression | Standardized linear classifier |
+
+Scaling is included in the scikit-learn pipeline where required, so it is fitted inside cross-validation. Model selection uses accuracy and shuffled stratified five-fold validation with seed 42. The learning-curve plot uses a stratified 30% subset of the internal training data to reduce computation.
+
+## Quick start
+
+Clone and open the repository:
+
 ```bash
-pip install -r requirements.txt
+git clone https://github.com/oldvibe/forest-prediction.git
+cd forest-prediction
 ```
 
-### 2. Exploratory Data Analysis
-You can explore the data by opening the Jupyter Notebook:
+The checked-in `requirements.txt` is a Linux-64 Conda environment export, not a pip requirements file. To recreate that environment:
+
+```bash
+conda create --name forest-prediction --file requirements.txt
+conda activate forest-prediction
+```
+
+Alternatively, install Python, numpy, pandas, scikit-learn, matplotlib, seaborn and Jupyter in an isolated environment. Package versions can affect results and pickle compatibility.
+
 ```bash
 jupyter notebook notebook/EDA.ipynb
-```
-
-### 3. Model Training and Selection
-To perform feature engineering, cross-validation, and grid search on multiple models, run:
-```bash
 python scripts/model_selection.py
-```
-This script will:
-- Load `train.csv`.
-- Split it into Train (1) and Test (1) sets (30% test split).
-- Perform 5-fold cross-validation and grid search on:
-  - Gradient Boosting
-  - Random Forest
-  - KNN
-  - SVM
-  - Logistic Regression
-- Save the best model, confusion matrix, and learning curve.
-
-### 4. Prediction (Last Day)
-To generate predictions on the final test set (`test.csv`), run:
-```bash
 python scripts/predict.py
 ```
-This script will load the `best_model.pkl`, predict on `test.csv`, and save the results to `results/test_predictions.csv`.
 
-## Implementation Details
+The training step fits the candidate models and writes the model, plots and metrics under `results/`. Prediction applies the same feature engineering and writes `test_predictions.csv` with `Id` and `Cover_Type`, plus a test accuracy report when labels are available. Only load trusted pickle files; retraining is preferable when library versions differ.
 
-### Scripts
-- **`preprocessing_feature_engineering.py`**: Handles data loading and feature creation. Key features include:
-  - **Distance to Hydrology**: Euclidean distance.
-  - **Elevation minus Hydrology**: Vertical height difference.
-  - **Interaction features**: Roadways and Fire points distance sums/diffs.
-  - **Aspect Transformation**: Sin/Cos encoding of compass direction.
-- **`model_selection.py`**: Automates model selection using `GridSearchCV`. Includes a stratified split and handles scaling for distance-based models.
-- **`predict.py`**: Loads the persistent model and executes inference.
+## Repository map
 
-### Feature Engineering
-Advanced features were engineered to improve class separation:
-- `Elevation_Minus_Hyd`: Elevation difference from water sources.
-- `Fire_Road_Sum`/`Fire_Road_Diff`: Combines distances to major infrastructure.
-- `Mean_Hillshade`: Captures average lighting conditions throughout the day.
+| Path | Purpose |
+| --- | --- |
+| [`data/`](data/) | Prepared CSVs and original dataset information |
+| [`notebook/EDA.ipynb`](notebook/EDA.ipynb) | Exploratory analysis |
+| [`scripts/preprocessing_feature_engineering.py`](scripts/preprocessing_feature_engineering.py) | Input loading, features and stratified split |
+| [`scripts/model_selection.py`](scripts/model_selection.py) | Grid search, evaluation and model export |
+| [`scripts/predict.py`](scripts/predict.py) | Batch predictions and final accuracy |
+| [`results/`](results/) | Saved reports and plots |
 
-## Results
+## Reproducibility and limitations
 
-The best model selected was **RandomForest** with `max_depth=15` and `min_samples_leaf=5`.
+The separate final test set is substantially larger than the training file. Its lower accuracy is important evidence of limited generalization. This is a benchmark exercise, not a validated forestry decision system. Accuracy alone does not establish per-class reliability, and random splitting is not a test of geographical transfer to an independent region. The optional `data/prepare_data.py` creates an 80/20 split from a raw `covtype.data` file (not included) and overwrites the CSVs; it does **not** reproduce the currently committed assignment split.
 
-### Performance Summary
-| Metric | Score | Requirement | Status |
-| :--- | :--- | :--- | :--- |
-| **Train Accuracy** | 0.9536 | < 0.98 | ✓ Pass |
-| **CV Accuracy (5-fold)** | 0.9148 | - | - |
-| **Test (1) Accuracy** | 0.9230 | - | - |
-| **Test (0) Accuracy (Last Day)** | 0.6615 | > 0.65 | ✓ Pass |
+## Data attribution
 
-*Note: The test set accuracy (0.6615) was achieved on the final test set of 530,892 samples.*
+Forest Covertype data from the Remote Sensing and GIS Program, Department of Forest Sciences, Colorado State University. Copyright Jock A. Blackard and Colorado State University; reuse is permitted with retention of their copyright notice. Full source, donor and attribution details are preserved in [data/covtype.info](data/covtype.info).
 
-### Visualizations
-- **Confusion Matrix**: Heatmap in `results/confusion_matrix_heatmap.png`.
-- **Learning Curve**: Plotted in `results/learning_curve_best_model.png`.
+## Group members
 
-## Group Information
 - **Timadmar** (Imad Marwan Tounsadi)
 - **Ynaitedd** (Yasyn nait edderhm)
